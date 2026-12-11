@@ -1,4 +1,5 @@
 import { teamRole } from "./team.js";
+import { unzipSync, strFromU8 } from "fflate";
 const text = (value) => String(value ?? "").trim();
 const key = (value) => text(value).toLocaleLowerCase("id-ID");
 const positiveInteger = (n) => Number.isSafeInteger(n) && n > 0;
@@ -208,8 +209,7 @@ export function parseCashWorkbook(kas, payments) {
   };
 }
 
-export async function readCashWorkbook(buffer) {
-  const { unzipSync, strFromU8 } = await import("fflate");
+export async function readWorkbookSheets(buffer) {
   if (buffer.byteLength > 5 * 1024 * 1024)
     throw new Error("Ukuran Excel maksimal 5 MB.");
   let expanded = 0;
@@ -227,6 +227,7 @@ export async function readCashWorkbook(buffer) {
       return true;
     },
   });
+  const tags = (node, name) => [...node.getElementsByTagNameNS("*", name)];
   function xml(path) {
     if (!zip[path])
       throw new Error(`Struktur workbook tidak lengkap (${path}).`);
@@ -234,7 +235,7 @@ export async function readCashWorkbook(buffer) {
     if (/<!DOCTYPE|<!ENTITY/i.test(content))
       throw new Error("Format XML workbook tidak didukung.");
     const doc = new DOMParser().parseFromString(content, "application/xml");
-    if (doc.getElementsByTagName("parsererror").length)
+    if (tags(doc,"parsererror").length)
       throw new Error("XML workbook rusak.");
     return doc;
   }
@@ -242,42 +243,53 @@ export async function readCashWorkbook(buffer) {
     rels = xml("xl/_rels/workbook.xml.rels");
   if (
     ["1", "true"].includes(
-      workbook.getElementsByTagName("workbookPr")[0]?.getAttribute("date1904"),
+      tags(workbook,"workbookPr")[0]?.getAttribute("date1904"),
     )
   )
     throw new Error("Workbook dengan kalender 1904 belum didukung.");
   const relationships = Object.fromEntries(
-    [...rels.getElementsByTagName("Relationship")].map((r) => [
+    tags(rels,"Relationship").map((r) => [
       r.getAttribute("Id"),
       r.getAttribute("Target"),
     ]),
   );
   const strings = zip["xl/sharedStrings.xml"]
-    ? [...xml("xl/sharedStrings.xml").getElementsByTagName("si")].map((si) =>
-        [...si.getElementsByTagName("t")].map((t) => t.textContent).join(""),
+    ? tags(xml("xl/sharedStrings.xml"),"si").map((si) =>
+        tags(si,"t").map((t) => t.textContent).join(""),
       )
     : [];
+  const formulaCells = {};
   function cells(name) {
-    const sheet = [...workbook.getElementsByTagName("sheet")].find(
+    const sheet = tags(workbook,"sheet").find(
       (s) => s.getAttribute("name") === name,
     );
     if (!sheet) throw new Error(`Tab ${name} tidak ditemukan.`);
-    const target = relationships[sheet.getAttribute("r:id")];
+    const target = relationships[sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") || sheet.getAttribute("r:id")];
     const path = target?.startsWith("/xl/") ? target.slice(1) : "xl/" + target;
     const result = {};
-    for (const c of xml(path).getElementsByTagName("c")) {
+    for (const c of tags(xml(path),"c")) {
       const type = c.getAttribute("t"),
-        v = c.getElementsByTagName("v")[0]?.textContent || "";
+        v = tags(c,"v")[0]?.textContent || "";
       result[c.getAttribute("r")] =
         type === "s"
           ? strings[Number(v)]
+          : type === "b"
+            ? v === "1"
           : type === "inlineStr"
-            ? [...c.getElementsByTagName("t")]
+            ? tags(c,"t")
                 .map((t) => t.textContent)
                 .join("")
             : v;
     }
     return result;
   }
-  return parseCashWorkbook(cells("Kas Tim"), cells("Catatan Pembayaran"));
+  const sheets = {};
+  for(const sheet of tags(workbook,"sheet")) {const name=sheet.getAttribute("name");if(["Kas Tim","Catatan Pembayaran","Transaksi"].includes(name)) sheets[name]=cells(name);}
+  return {sheets, formulaCells};
+}
+
+export async function readCashWorkbook(buffer) {
+ const {sheets}=await readWorkbookSheets(buffer);
+ if(!sheets["Kas Tim"]||!sheets["Catatan Pembayaran"])throw new Error("Tab Kas Tim dan Catatan Pembayaran tidak ditemukan.");
+ return parseCashWorkbook(sheets["Kas Tim"],sheets["Catatan Pembayaran"]);
 }

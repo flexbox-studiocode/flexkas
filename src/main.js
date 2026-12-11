@@ -57,6 +57,7 @@ import "./notifications.css";
 import "./reminder-alarm.css";
 import "./glass.css";
 import "./motion.css";
+import "./excel.css";
 import {
   captureScreen,
   animateScreen,
@@ -70,7 +71,9 @@ import {
   paidForMember,
   weeklyTarget,
   readCashWorkbook,
+  readWorkbookSheets,
 } from "./cash-import.js";
+import { createLedgerWorkbook, previewLedgerImport } from "./excel-ledger.js";
 const $ = (s, r = document) => r.querySelector(s);
 const icon = (name) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true">${{ bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>', sound: '<path d="m11 4-6 5H2v6h3l6 5V4zm4 4a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>', refresh: '<path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M19 16a8 8 0 0 1-13 3l-2-3"/>', home: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', wallet: '<path d="M20 8V5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h14V8H6a2 2 0 0 1 0-4"/><path d="M20 12h-5v5h5"/><path d="M17 14.5h.1"/>', swap: '<path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/>', users: '<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v2"/>', chart: '<path d="M4 3v18h17M9 16V9m5 7V5m5 11v-4"/>', plus: '<path d="M12 5v14M5 12h14"/>', down: '<path d="M12 4v16m-6-6 6 6 6-6"/>', up: '<path d="M12 20V4m-6 6 6-6 6 6"/>', arrow: '<path d="M4 12h16m-5-5 5 5-5 5"/>', search: '<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>', calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/>', download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>', check: '<path d="m5 12 4 4L19 6"/>', close: '<path d="m6 6 12 12M6 18 18 6"/>', edit: '<path d="m15 4 5 5M4 20l5-1L21 7a2 2 0 0 0-5-5L4 14z"/>', trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>', shield: '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m8 12 3 3 5-6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/>', chevron: '<path d="m9 6 6 6-6 6"/>', print: '<path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 15h12v6H6z"/>', box: '<path d="m12 3 9 5-9 5-9-5 9-5zm-9 5v10l9 5 9-5V8M12 13v10"/>' }[name] || ""}</svg>`;
@@ -289,7 +292,7 @@ function transactions() {
       "Setiap transaksi tercatat, setiap rupiah terpantau.",
       `${monthSelect()}${canEdit() ? `<button class="btn primary" data-add="income">${icon("plus")} Catat transaksi</button>` : ""}`,
     ) +
-    `<section class="card transactions-card"><div class="toolbar"><div class="search">${icon("search")}<input id="search" placeholder="Cari nama atau catatan transaksi…" aria-label="Cari transaksi" value="${esc(query)}"></div><select class="filter" id="type-filter" aria-label="Filter jenis transaksi"><option value="all">Semua transaksi</option><option value="income" ${filter === "income" ? "selected" : ""}>Pemasukan</option><option value="expense" ${filter === "expense" ? "selected" : ""}>Pengeluaran</option></select><button class="btn" id="export-tx">${icon("download")} Ekspor CSV</button></div><div id="filtered-table">${filteredTable()}</div></section>`
+    `<section class="card transactions-card"><div class="toolbar"><div class="search">${icon("search")}<input id="search" placeholder="Cari nama atau catatan transaksi…" aria-label="Cari transaksi" value="${esc(query)}"></div><select class="filter" id="type-filter" aria-label="Filter jenis transaksi"><option value="all">Semua transaksi</option><option value="income" ${filter === "income" ? "selected" : ""}>Pemasukan</option><option value="expense" ${filter === "expense" ? "selected" : ""}>Pengeluaran</option></select><button class="btn" id="open-excel-ledger">Excel / Rekap</button><button class="btn" id="export-tx">${icon("download")} Ekspor CSV</button></div><div id="filtered-table">${filteredTable()}</div></section>`
   );
 }
 function filteredTable() {
@@ -437,6 +440,7 @@ function bind() {
     );
   $("#refresh-cloud")?.addEventListener("click", () => refreshCloud(true));
   $("#open-import")?.addEventListener("click", importCashSheet);
+  $("#open-excel")?.addEventListener("click", excelCenter);
   $("#dues-period")?.addEventListener("change", (e) => {
     duesWeek = e.target.value;
     render();
@@ -480,6 +484,7 @@ function bind() {
     bindRows();
   });
   $("#export-tx")?.addEventListener("click", exportCSV);
+  $("#open-excel-ledger")?.addEventListener("click", excelCenter);
   $("#export-report")?.addEventListener("click", exportCSV);
   $("#print")?.addEventListener("click", () => window.print());
   $("#add-member")?.addEventListener("click", () => memberModal());
@@ -900,7 +905,62 @@ function transactionPeriodField(t) {
     ? `<label class="field">Minggu iuran<select name="duesPeriod" aria-label="Minggu iuran">${periodOptions(t?.duesPeriod || duesWeek)}</select></label>`
     : `<label class="field">Periode iuran<input name="duesMonth" type="month" min="2000-01" max="2100-12" value="${t?.duesMonth || month}"></label>`;
 }
+async function exportLedgerExcel(template = false) {
+  try {
+    download(createLedgerWorkbook(state, { template }), template ? 'Template-Impor-FlexKas.xlsx' : `FlexKas-Rekap-Semua-${today}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  } catch (error) { toast(error.message || 'Excel belum berhasil dibuat.'); }
+}
+function excelCenter() {
+  openModal('Excel dan rekap kas', 'Catat di Excel, tinjau, lalu tambahkan ke FlexKas.', `
+    <div class="excel-actions"><button class="btn primary" id="excel-export">${icon('download')} Ekspor semua transaksi .xlsx</button>
+    ${canEdit() ? '<button class="btn" id="excel-template">Unduh template kosong</button><button class="btn" id="excel-import">Impor catatan Excel</button>' : ''}</div>
+    <p class="form-hint">Ekspor mencakup semua tanggal, bukan hanya filter layar: nominal pemasukan/pengeluaran, anggota, alokasi iuran, ringkasan saldo, dan rekap per bulan.</p>
+    <details class="excel-rules" open><summary>Kolom yang diisi bendahara</summary><ul>
+      <li><strong>Tanggal:</strong> tanggal Excel atau YYYY-MM-DD, misalnya 2026-12-11.</li>
+      <li><strong>Jenis:</strong> Pemasukan atau Pengeluaran.</li>
+      <li><strong>Keterangan dan Kategori:</strong> untuk apa/dari mana uangnya; misalnya Iuran, Donasi, atau Operasional.</li>
+      <li><strong>Nominal (Rp):</strong> angka bulat positif. Ketik 10000, bukan Rp10.000.</li>
+      <li><strong>Anggota dan Periode Iuran:</strong> wajib untuk pemasukan kategori Iuran. Salin nama/kode dari tab referensi.</li>
+      <li><strong>Pencatat dan Catatan:</strong> opsional. ID Transaksi dikosongkan untuk catatan baru.</li>
+    </ul><p class="form-hint">Satu baris = satu transaksi. Isi tab Transaksi, simpan .xlsx maksimal 5 MB. Gunakan nilai biasa, bukan rumus. Pratinjau akan memeriksa baris yang salah dan duplikat sebelum disimpan.</p></details>
+    ${canEdit() ? '<details class="excel-rules"><summary>Workbook kas format lama</summary><p class="form-hint">Untuk file khusus bertab Kas Tim dan Catatan Pembayaran. Alur lama mengganti seluruh kas, bukan menambahkan transaksi.</p><button class="btn" id="excel-legacy">Buka impor format lama</button></details>' : ''}`);
+  $('#excel-export').onclick = () => exportLedgerExcel();
+  $('#excel-template')?.addEventListener('click', () => exportLedgerExcel(true));
+  $('#excel-import')?.addEventListener('click', importCashSheet);
+  $('#excel-legacy')?.addEventListener('click', legacyImportCashSheet);
+}
 function importCashSheet() {
+  if (!ensureAdmin()) return;
+  openModal('Impor catatan Excel', 'Data lama tetap. Hanya transaksi baru yang ditambahkan.', `<div class="excel-actions"><button class="btn" id="import-template">Unduh template kosong</button><button class="btn primary" id="pick-ledger">Pilih file .xlsx</button></div><input id="ledger-file" type="file" accept=".xlsx" hidden><p class="form-hint">Isi tab Transaksi sesuai template. Periksa pratinjau sebelum menyimpan. Baris identik tanpa ID akan dilewati; bedakan Catatan untuk dua pembayaran yang benar-benar berbeda.</p><div id="ledger-result" aria-live="polite"></div>`);
+  $('#import-template').onclick = () => exportLedgerExcel(true);
+  $('#pick-ledger').onclick = () => $('#ledger-file').click();
+  $('#ledger-file').onchange = async event => {
+    const file=event.target.files?.[0],result=$('#ledger-result'),button=$('#pick-ledger');
+    if(!file)return;
+    button.disabled=true;result.innerHTML='<p class="form-hint">Memeriksa baris, nominal, dan duplikat…</p>';
+    const revision=runtime.revision,generation=runtime.generation;
+    try {
+      if(!file.name.toLowerCase().endsWith('.xlsx')||file.size>5*1024*1024) throw Error('Pilih file .xlsx dengan ukuran maksimal 5 MB.');
+      const {sheets,formulaCells}=await readWorkbookSheets(await file.arrayBuffer());
+      if(!result.isConnected)return;
+      if(!sheets.Transaksi)throw Error('Tab Transaksi tidak ditemukan. Unduh dan gunakan template kosong FlexKas.');
+      const preview=previewLedgerImport(sheets.Transaksi,state,{formulaCells:formulaCells.Transaksi});
+      result.innerHTML=`<div class="import-summary"><strong>${esc(file.name)}</strong><dl><div><dt>Transaksi baru</dt><dd>${preview.newTransactions.length}</dd></div><div><dt>Duplikat dilewati</dt><dd>${preview.duplicates}</dd></div><div><dt>Pemasukan baru</dt><dd>${rupiah(preview.income)}</dd></div><div><dt>Pengeluaran baru</dt><dd>${rupiah(preview.expense)}</dd></div><div><dt>Saldo setelah impor</dt><dd>${rupiah(preview.balance)}</dd></div></dl>${preview.newTransactions.length ? `<div class="table-wrap"><table><thead><tr><th>TANGGAL</th><th>KETERANGAN</th><th>JENIS</th><th>NOMINAL</th></tr></thead><tbody>${preview.newTransactions.slice(0,8).map(t=>`<tr><td>${esc(t.date)}</td><td>${esc(t.title)}</td><td>${t.type==='income'?'Masuk':'Keluar'}</td><td>${rupiah(t.amount)}</td></tr>`).join('')}</tbody></table></div><p class="form-hint">Menampilkan maksimal 8 baris pertama. ${state.transactions.length} transaksi lama tetap tersimpan. Cadangan kas sebelum impor diunduh sebelum penyimpanan.</p><button class="btn primary" id="confirm-ledger">Tambahkan ${preview.newTransactions.length} transaksi</button>` : '<p class="form-hint">Semua catatan sudah ada. Tidak ada perubahan kas yang perlu disimpan.</p>'}</div>`;
+      $('#confirm-ledger')?.addEventListener('click', async () => {
+        if(!ensureAdmin())return;
+        if(runtime.generation!==generation||runtime.revision!==revision){result.innerHTML='<p class="error">Kas berubah sejak pratinjau dibuka. Pilih ulang file agar perhitungan memakai data terbaru.</p>';return;}
+        const confirm=$('#confirm-ledger');if(confirm.disabled)return;confirm.disabled=true;
+        try {
+          download(JSON.stringify(state,null,2),`FlexKas-Sebelum-Impor-${Date.now()}.json`,'application/json');
+          if(await save(preview.next)) {closeModal();render();toast(`${preview.newTransactions.length} transaksi ditambahkan; ${preview.duplicates} duplikat dilewati.`);}
+        } catch(error){toast(error.message||'Impor gagal disimpan.');}
+        finally {if(confirm.isConnected)confirm.disabled=false;}
+      });
+    } catch(error) {if(result.isConnected) result.innerHTML=`<p class="error excel-import-error">${esc(error.message||'File tidak dapat dibaca.')}</p>`;}
+    finally {if(button.isConnected)button.disabled=false;event.target.value='';}
+  };
+}
+function legacyImportCashSheet() {
   if (!ensureAdmin()) return;
   openModal(
     "Impor Excel kas",
@@ -1138,7 +1198,7 @@ async function logoutAccount() {
   }
 }
 function syncNote() {
-  return `<div class="demo-note cloud-note"><span>${icon("shield")} Kas bersama · ${canEdit() ? "Fakhri dapat mengelola catatan" : "Akunmu hanya dapat melihat"}${runtime.updatedAt ? ` · Diperbarui ${new Date(runtime.updatedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}` : ""}</span><button id="refresh-cloud">Muat ulang</button>${canEdit() ? '<button id="open-import">Impor Excel</button>' : ""}</div>`;
+  return `<div class="demo-note cloud-note"><span>${icon("shield")} Kas bersama · ${canEdit() ? "Fakhri dapat mengelola catatan" : "Akunmu hanya dapat melihat"}${runtime.updatedAt ? ` · Diperbarui ${new Date(runtime.updatedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}` : ""}</span><button id="refresh-cloud">Muat ulang</button><button id="open-excel">Excel / Rekap</button></div>`;
 }
 function personalCard() {
   if (canEdit()) return "";
