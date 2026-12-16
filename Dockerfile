@@ -31,7 +31,7 @@ COPY scripts/replace-accounts.mjs ./scripts/replace-accounts.mjs
 # The API process runs as the non-root `node` user but must own its working
 # directory so `docker exec` tooling can write the 0600 credential file into
 # /app/.local-data (Git-ignored, never part of the image).
-RUN mkdir -p /app/.local-data && chown -R node:node /app/.local-data /app/scripts
+RUN mkdir -p /app/.local-data/receipts && chown -R node:node /app/.local-data /app/scripts
 USER node
 EXPOSE 8787
 CMD ["node", "server/index.js"]

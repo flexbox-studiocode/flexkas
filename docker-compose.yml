@@ -83,6 +83,7 @@ services:
       # Runtime role: DML only, never the owner or bootstrap account.
       DATABASE_URL: postgresql://flexkas_api:${FLEXKAS_API_PASSWORD}@postgres:5432/flexkas
       DATABASE_POOL_MAX: 5
+      RECEIPTS_DIR: /app/.local-data/receipts
       DATABASE_APPLICATION_NAME: flexkas-api
       APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN to https://flexkas.flexbox.web.id}
       # Explicit allowlist (APP_ORIGIN plus optional extra comma-separated
@@ -97,6 +98,8 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@flexbox.web.id}
+    volumes:
+      - flexkas-receipts:/app/.local-data/receipts
     expose:
       - "8787"
     depends_on:
@@ -160,3 +163,4 @@ networks:
 
 volumes:
   flexkas-postgres:
+  flexkas-receipts:

@@ -1,4 +1,5 @@
 import express from "express";
+import { createReceiptRouter } from "./routes/receipts.js";
 import { createPool } from "./db/pool.js";
 import { createNotificationRepo } from "./db/notifications-repo.js";
 import * as users from "./db/users.js";
@@ -119,6 +120,7 @@ export function createApp({ env = process.env, pool = createPool(env) } = {}) {
       publicProfile,
     }),
   );
+  app.use("/api", createReceiptRouter({ pool, env }));
   app.use("/api", createWalletRouter({ pool }));
   app.use("/api", createPushRouter({ pool, repo }));
   app.use("/api", createNotificationRouter({ repo }));

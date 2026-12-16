@@ -1,0 +1,41 @@
+import {Router,raw} from 'express';
+import sharp from 'sharp';
+import {mkdir,readFile,rename,unlink,writeFile} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {requireAdmin,requireProfile,httpError} from '../http.js';
+
+export function createReceiptRouter({pool,env=process.env}) {
+ const router=Router(),directory=resolve(env.RECEIPTS_DIR||'.local-data/receipts');
+ async function check(req,admin=false){
+  (admin?requireAdmin:requireProfile)(req);
+  const id=req.params.id;
+  if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))throw httpError(400,'ID transaksi tidak valid.');
+  const result=await pool.query("select 1 from public.flex_wallet where singleton and exists (select 1 from jsonb_array_elements(state->'transactions') t where t->>'id'=$1)",[id]);
+  if(!result.rows.length)throw httpError(404,'Transaksi tidak ditemukan.');
+  return join(directory,id+'.jpg');
+ }
+ router.get('/receipts/:id',async(req,res)=>{
+  const path=await check(req);
+  try {const bytes=await readFile(path);res.setHeader('Content-Type','image/jpeg');res.setHeader('Content-Disposition','inline; filename="bukti-pembayaran.jpg"');res.setHeader('Cache-Control','private, no-store');return res.send(bytes);}
+  catch(error){if(error.code==='ENOENT')throw httpError(404,'Belum ada foto bukti untuk transaksi ini.');throw error;}
+ });
+ router.put('/receipts/:id',async(req,_res,next)=>{await check(req,true);next();},raw({type:['image/jpeg','image/png','image/webp'],limit:'2mb'}),async(req,res)=>{
+  const path=await check(req,true);
+  if(!Buffer.isBuffer(req.body)||!req.body.length)throw httpError(415,'Pilih gambar JPEG, PNG, atau WebP.');
+  let bytes;
+  try{
+   const image=sharp(req.body,{limitInputPixels:20000000,animated:false}),meta=await image.metadata();
+   if(!['jpeg','png','webp'].includes(meta.format)||meta.pages>1)throw Error('Unsupported');
+   bytes=await image.rotate().resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true}).flatten({background:'#fff'}).jpeg({quality:82}).toBuffer();
+  }catch{throw httpError(400,'Gambar rusak atau tidak didukung. Gunakan foto JPEG, PNG, atau WebP maksimal 20 megapiksel.');}
+  if(bytes.length>2*1024*1024)throw httpError(413,'Gambar terlalu besar. Pilih foto yang lebih kecil.');
+  await mkdir(directory,{recursive:true,mode:0o700});const temp=join(directory,randomUUID()+'.tmp');
+  try{await writeFile(temp,bytes,{mode:0o600,flag:'wx'});await rename(temp,path);}finally{await unlink(temp).catch(()=>{});}
+  return res.json({ok:true});
+ });
+ router.delete('/receipts/:id',async(req,res)=>{
+  const path=await check(req,true);await unlink(path).catch(error=>{if(error.code!=='ENOENT')throw error;});return res.json({ok:true});
+ });
+ return router;
+}
