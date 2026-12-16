@@ -1,6 +1,6 @@
 # Foto bukti transaksi
 
-Bendahara dapat membuka **Foto bukti** pada setiap transaksi di Buku kas tim,
+Setiap anggota dapat membuka **Foto bukti** pada setiap transaksi di Buku kas tim,
 aktivitas terakhir, atau laporan. Setelah menyimpan transaksi baru, dialog
 bukti juga terbuka. Unggah bersifat opsional: transaksi tetap berhasil dicatat
 jika tidak ada foto atau jika unggahan gagal. Pilih foto, periksa pratinjau,
@@ -13,8 +13,10 @@ Foto asli maksimal 10 MB dan 20 megapiksel. Browser memperkecil foto hingga
 gambar, memperkecil ulang, menghapus metadata, dan menyimpan JPEG.
 Jika tulisan pada nota menjadi kurang jelas, ambil foto lebih dekat.
 
-API memerlukan sesi anggota untuk membaca foto. Hanya bendahara yang bisa
-mengunggah, mengganti, atau menghapus. Bukti hanya dilayani jika ID transaksi
+API memerlukan sesi anggota untuk membaca foto. Anggota dapat mengunggah, mengganti, atau menghapus bukti transaksi yang
+dialokasikan ke namanya sendiri melalui memberId. Fakhri dapat mengelola
+semua transaksi. Transaksi tanpa alokasi anggota hanya dapat dikelola Fakhri.
+Nominal kas tetap hanya dapat diubah bendahara. Bukti hanya dilayani jika ID transaksi
 masih ada di kas. Tidak ada URL gambar publik atau file gambar dalam Git.
 Menghapus foto tidak mengubah nominal maupun status iuran.
 

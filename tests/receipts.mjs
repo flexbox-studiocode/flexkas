@@ -5,11 +5,13 @@ import sharp from 'sharp';
 import {mkdtemp,rm,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {TEAM} from '../src/team.js';
+import {canManageReceipt} from '../src/receipt-policy.js';
 import {createReceiptRouter} from '../server/routes/receipts.js';
 
 test('receipts enforce member reads/admin writes, validate actual images, persist replacement atomically and delete without touching cash',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'flexkas-receipts-'));
- const queries=[],pool={query:async(sql,args)=>{queries.push(sql);return {rows:args[0]==='tx-1'?[{exists:1}]:[]};}};
+ const queries=[],pool={query:async(sql,args)=>{queries.push(sql);return {rows:args[0]==='tx-1'?[{transaction:{memberId:'legacy-fakhri'},members:[{id:'legacy-fakhri',name:'Fakhri'}]}]:args[0]==='own'?[{transaction:{memberId:'legacy-adit'},members:[{id:'legacy-adit',name:'Adit'}]}]:[]};}};
  const app=express();app.use((req,_res,next)=>{const role=req.headers['x-test-role'];if(role)req.profile={user_id:'user',member_key:role==='admin'?'fakhri':'adit',access_role:role};next();});
  app.use('/api',createReceiptRouter({pool,env:{RECEIPTS_DIR:dir}}));app.use((e,_req,res,_next)=>res.status(e.status||500).json({error:e.message}));
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base=`http://127.0.0.1:${server.address().port}/api/receipts/`;
@@ -31,6 +33,19 @@ test('receipts enforce member reads/admin writes, validate actual images, persis
   // Stored bytes remain readable on subsequent authenticated requests.
   assert.equal((await call('GET','tx-1','viewer')).status,200);
   assert.equal((await call('DELETE','tx-1','viewer')).status,403);assert.equal((await call('DELETE')).status,200);assert.equal((await call('GET','tx-1','viewer')).status,404);
-  assert(queries.every(sql=>sql.startsWith('select 1 from public.flex_wallet')));
+  assert.equal((await call('PUT','own','viewer',png)).status,200);
+  assert.equal((await call('DELETE','own','viewer')).status,200);
+  assert(queries.every(sql=>sql.startsWith('select t as transaction')));
  }finally{await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true});}
+});
+
+test('each authenticated member can manage only their allocated receipts, including imported member IDs',()=>{
+ const members=TEAM.map((m,i)=>({...m,id:'imported-'+i}));
+ for(const member of TEAM){
+  const profile={member_key:member.name.toLowerCase(),access_role:member.name==='Fakhri'?'admin':'viewer'};
+  for(const owner of members)assert.equal(canManageReceipt(profile,{memberId:owner.id},members),member.name==='Fakhri'||member.name===owner.name);
+  assert.equal(canManageReceipt(profile,{},members),member.name==='Fakhri');
+ }
+ assert.equal(canManageReceipt(null,{memberId:'imported-0'},members),false);
+ assert.equal(canManageReceipt({member_key:'adit',access_role:'admin'},{memberId:'imported-1'},members),false);
 });

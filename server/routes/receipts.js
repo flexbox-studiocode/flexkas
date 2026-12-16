@@ -3,16 +3,18 @@ import sharp from 'sharp';
 import {mkdir,readFile,rename,unlink,writeFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {requireAdmin,requireProfile,httpError} from '../http.js';
+import {requireProfile,httpError} from '../http.js';
+import {canManageReceipt} from '../../src/receipt-policy.js';
 
 export function createReceiptRouter({pool,env=process.env}) {
  const router=Router(),directory=resolve(env.RECEIPTS_DIR||'.local-data/receipts');
  async function check(req,admin=false){
-  (admin?requireAdmin:requireProfile)(req);
+  const profile=requireProfile(req);
   const id=req.params.id;
   if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))throw httpError(400,'ID transaksi tidak valid.');
-  const result=await pool.query("select 1 from public.flex_wallet where singleton and exists (select 1 from jsonb_array_elements(state->'transactions') t where t->>'id'=$1)",[id]);
+  const result=await pool.query("select t as transaction, state->'members' as members from public.flex_wallet cross join lateral jsonb_array_elements(state->'transactions') t where singleton and t->>'id'=$1",[id]);
   if(!result.rows.length)throw httpError(404,'Transaksi tidak ditemukan.');
+  if(admin&&!canManageReceipt(profile,result.rows[0].transaction,result.rows[0].members))throw httpError(403,'Kamu hanya dapat mengelola bukti transaksi milikmu. Hubungi Fakhri untuk transaksi lain.');
   return join(directory,id+'.jpg');
  }
  router.get('/receipts/:id',async(req,res)=>{
