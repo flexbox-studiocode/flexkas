@@ -32,6 +32,24 @@ test('receipts enforce member reads/admin writes, validate actual images, persis
   assert.deepEqual(await readdir(dir),['tx-1.jpg']);
   // Stored bytes remain readable on subsequent authenticated requests.
   assert.equal((await call('GET','tx-1','viewer')).status,200);
+  // Legacy single-photo receipts are slot 1 and stay readable in the new gallery.
+  assert.deepEqual((await (await call('GET','tx-1/photos','viewer')).json()).photos,[{slot:1}]);
+  assert.equal((await call('GET','tx-1/photos',null)).status,401);
+  assert.equal((await call('POST','tx-1/photos/2','viewer',png)).status,403);
+  for(let slot=2;slot<=5;slot++)assert.equal((await call('POST',`tx-1/photos/${slot}`,'admin',png)).status,200);
+  assert.deepEqual((await (await call('GET','tx-1/photos','viewer')).json()).photos,[1,2,3,4,5].map(slot=>({slot})));
+  assert.equal((await call('POST','tx-1/photos/6','admin',png)).status,400);
+  assert.equal((await call('POST','tx-1/photos/0','admin',png)).status,400);
+  assert.equal((await call('POST','tx-1/photos/2','admin',second)).status,409);
+  for(let slot=1;slot<=5;slot++)assert.equal((await call('GET',`tx-1/photos/${slot}`,'viewer')).status,200);
+  assert.equal((await call('DELETE','tx-1/photos/2','viewer')).status,403);
+  assert.equal((await call('DELETE','tx-1/photos/2')).status,200);
+  assert.equal((await call('GET','tx-1/photos/3','viewer')).status,200);
+  assert.equal((await call('POST','tx-1/photos/2','admin',second)).status,200);
+  // Competing appends cannot silently overwrite each other in an empty position.
+  const simultaneous=await Promise.all([call('POST','own/photos/2','viewer',png),call('POST','own/photos/2','viewer',second)]);
+  assert.deepEqual(simultaneous.map(r=>r.status).sort(),[200,409]);
+  assert.equal((await call('DELETE','own/photos/2','viewer')).status,200);
   assert.equal((await call('DELETE','tx-1','viewer')).status,403);assert.equal((await call('DELETE')).status,200);assert.equal((await call('GET','tx-1','viewer')).status,404);
   assert.equal((await call('PUT','own','viewer',png)).status,200);
   assert.equal((await call('DELETE','own','viewer')).status,200);

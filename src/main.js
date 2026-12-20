@@ -59,7 +59,7 @@ import "./glass.css";
 import "./motion.css";
 import "./excel.css";
 import "./receipts.css";
-import {receiptEndpoint,receiptRequest,prepareReceipt} from "./receipts.js";
+import {showReceiptModal} from "./receipt-modal.js";
 import {canManageReceipt} from "./receipt-policy.js";
 import {
   captureScreen,
@@ -714,36 +714,8 @@ function transactionModal(type = "income", txId = null, memberId = null) {
   };
 }
 async function receiptModal(transactionId) {
-  const tx=state.transactions.find(t=>t.id===transactionId);if(!tx)return;
-  const manage=()=>canManageReceipt(runtime.profile,tx,state.members);
-  openModal('Foto bukti pembayaran',`${tx.title} · ${rupiah(tx.amount)}`,`<p class="form-hint receipt-form-hint">${manage()?'Transaksi sudah tercatat. Foto bukti bersifat opsional. Satu foto per transaksi; unggahan baru mengganti foto sebelumnya.':'Bukti transaksi tim. Kamu hanya dapat mengunggah bukti untuk transaksi yang dialokasikan ke akunmu.'}</p><div id="receipt-view"><p class="receipt-status">Memuat bukti…</p></div>${manage()?'<div class="receipt-actions"><button class="btn primary" id="receipt-pick">Pilih foto bukti</button><button class="btn danger" id="receipt-delete" hidden>Hapus foto</button></div><input id="receipt-file" type="file" accept="image/jpeg,image/png,image/webp" hidden><p class="form-hint">JPEG, PNG, atau WebP, maksimal 10 MB. Foto diperkecil menjadi maksimal 1.800 piksel. Setelah pratinjau, klik Simpan foto.</p>':''}<div id="receipt-feedback" class="receipt-status" role="status" aria-live="polite"></div><div class="receipt-actions"><button class="btn" id="receipt-done">Selesai</button></div>`);
-  const view=$('#receipt-view'),feedback=$('#receipt-feedback');let selected=null,loading=false;
-  const message=(text,error=false)=>{if(feedback.isConnected){feedback.textContent=text;feedback.classList.toggle('receipt-error',error);}};
-  function showPhoto(blob){if(!view.isConnected)return;const url=URL.createObjectURL(blob),image=new Image();image.className='receipt-picture';image.alt=`Bukti pembayaran ${tx.title}`;image.onload=image.onerror=()=>URL.revokeObjectURL(url);image.src=url;view.replaceChildren(image);}
-  function busy(value){loading=value;for(const selector of ['#receipt-pick','#receipt-delete','#receipt-save']){const button=$(selector);if(button)button.disabled=value;}}
-  async function load(){
-    try{const response=await fetch(receiptEndpoint(transactionId),{credentials:'include',cache:'no-store'});if(!view.isConnected)return;
-      if(response.status===404){view.textContent='Belum ada foto bukti untuk transaksi ini.';$('#receipt-delete')?.setAttribute('hidden','');return;}
-      if(!response.ok)throw Error('Bukti belum bisa dimuat. Periksa koneksi dan buka kembali.');
-      showPhoto(await response.blob());$('#receipt-delete')?.removeAttribute('hidden');
-    }catch(error){message(error.message,true);if(view.isConnected)view.textContent='Foto belum tersedia.';}
-  }
-  $('#receipt-done').onclick=closeModal;
-  $('#receipt-pick')?.addEventListener('click',()=>$('#receipt-file').click());
-  $('#receipt-file')?.addEventListener('change',async event=>{
-    const file=event.target.files?.[0];if(!file||loading)return;busy(true);selected=null;$('#receipt-save')?.remove();message('Menyiapkan foto…');
-    try{const blob=await prepareReceipt(file);if(!view.isConnected)return;selected=blob;showPhoto(blob);message('Pratinjau foto. Klik Simpan foto untuk mengunggah.');
-      const button=document.createElement('button');button.id='receipt-save';button.className='btn primary';button.textContent='Simpan foto';view.append(button);
-      button.onclick=async()=>{if(loading||!selected||!manage())return;busy(true);message('Mengunggah foto…');try{await receiptRequest(transactionId,'PUT',selected);if(view.isConnected){selected=null;button.remove();$('#receipt-delete')?.removeAttribute('hidden');message('Foto bukti berhasil disimpan.');}}catch(error){message(error.message,true);}finally{if(view.isConnected)busy(false);}};
-    }catch(error){message(error.message||'Foto tidak dapat dibaca.',true);}
-    finally{if(view.isConnected)busy(false);event.target.value='';}
-  });
-  $('#receipt-delete')?.addEventListener('click',async()=>{
-    if(loading||!manage())return;
-    if(!window.confirm('Hapus foto bukti ini? Transaksi dan nominalnya tetap tersimpan.'))return;
-    busy(true);try{await receiptRequest(transactionId,'DELETE');if(view.isConnected){selected=null;view.textContent='Belum ada foto bukti untuk transaksi ini.';$('#receipt-delete')?.setAttribute('hidden','');message('Foto bukti dihapus.');}}catch(error){message(error.message,true);}finally{if(view.isConnected)busy(false);}
-  });
-  busy(true);await load();if(view.isConnected)busy(false);
+ const tx=state.transactions.find(t=>t.id===transactionId);if(!tx)return;
+ return showReceiptModal({tx,manage:()=>canManageReceipt(runtime.profile,tx,state.members),openModal,closeModal,money:rupiah});
 }
 function memberModal() {
   toast("Akun tim dikelola pengelola. Peran tidak dapat diubah dari browser.");

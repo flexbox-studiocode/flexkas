@@ -1,7 +1,7 @@
 const base=import.meta.env?.VITE_API_BASE_URL||'';
-export const receiptEndpoint=id=>`${base}/api/receipts/${encodeURIComponent(id)}`;
-export async function receiptRequest(id,method,body){
- const response=await fetch(receiptEndpoint(id),{method,body,credentials:'include',cache:'no-store',headers:body?{'Content-Type':'image/jpeg'}:{}});
+export const receiptEndpoint=(id,slot)=>`${base}/api/receipts/${encodeURIComponent(id)}${slot===undefined?'':`/photos/${slot}`}`;
+export async function receiptRequest(id,method,body,slot){
+ const response=await fetch(receiptEndpoint(id,slot),{method,body,credentials:'include',cache:'no-store',headers:body?{'Content-Type':'image/jpeg'}:{}});
  if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Bukti belum berhasil disimpan. Coba lagi.');}
 }
 export async function prepareReceipt(file){
