@@ -23,6 +23,8 @@ import {
   signOut,
 } from "./cloud.js";
 import { canManage, memberDues, duesForPeriod } from "./account-policy.js";
+import {duesArrears} from './dues-arrears.js';
+import './dues-arrears.css';
 import { showLogin, showLoading } from "./auth-ui.js";
 import {
   enablePush,
@@ -1211,6 +1213,11 @@ function syncNote() {
 }
 function personalCard() {
   if (canEdit()) return "";
+  const report=duesArrears(state,runtime.profile);
+  if(report&&state.duesPeriods?.length){
+    const current=report.current;
+    return `<section class="arrears-card ${report.total?'':'clear'}" aria-label="Status tunggakan iuranmu"><span>IURAN PRIBADIMU</span><h2>${report.total?`Kamu menunggak ${rupiah(report.total)}`:'Tidak ada tunggakan pada jadwal tercatat'}</h2><p>${report.total?`${report.overdue.length} minggu yang sudah berakhir belum lunas. Hubungi Fakhri untuk mencatat pembayaranmu.`:'Semua iuran dari minggu yang sudah berakhir telah lunas.'}</p>${report.overdue.length?`<details><summary>Lihat rincian ${report.overdue.length} minggu</summary><ul class="arrears-list">${report.overdue.map(d=>`<li><div><strong>Minggu ${esc(d.period.week)} · ${esc(d.period.year||d.period.start.slice(0,4))}</strong><small>${esc(dateName(d.period.start))} – ${esc(dateName(d.period.end))}</small><small>Terbayar ${rupiah(d.paid)} dari ${rupiah(d.target)}</small></div><strong>Sisa ${rupiah(d.remaining)}</strong></li>`).join('')}</ul></details>`:''}<p>${current?`Minggu berjalan: ${current.remaining?`belum lunas, sisa ${rupiah(current.remaining)}. Belum termasuk tunggakan di atas.`:'sudah lunas.'}`:'Belum ada jadwal untuk minggu berjalan. Tunggakan di atas tetap mengikuti jadwal yang tercatat.'}</p><p>Status mengikuti pembayaran yang sudah dicatat bendahara. Lebih bayar tidak otomatis melunasi minggu lain.</p><button class="btn" data-page="dues">Lihat iuran tim</button><button class="btn" id="personal-notify">Lihat notifikasi</button></section>`;
+  }
   const due = memberDues(state, runtime.profile);
   if (!due)
     return '<div class="personal-dues"><strong>Belum ada jadwal iuran aktif.</strong><p>Hubungi bendahara jika jadwal perlu diperbarui.</p></div>';

@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {duesArrears} from '../src/dues-arrears.js';
+const fixture=()=>({duesFrequency:'weekly',weeklyDues:5000,members:[{id:'a',name:'Adit'},{id:'b',name:'Bima'}],duesPeriods:[{id:'old',week:1,start:'2026-01-01',end:'2026-01-07'},{id:'current',week:2,start:'2026-01-08',end:'2026-01-14'},{id:'future',week:3,start:'2026-01-15',end:'2026-01-21'}],transactions:[]});
+const pay=(memberId,duesPeriod,amount)=>({type:'income',category:'Iuran',memberId,duesPeriod,amount});
+test('only ended unpaid weeks are overdue; the current and future weeks are separate',()=>{const s=fixture(),r=duesArrears(s,{member_key:'adit'},'2026-01-10');assert.equal(r.total,5000);assert.equal(r.overdue.length,1);assert.equal(r.current.remaining,5000);assert.equal(duesArrears(s,{member_key:'adit'},'2026-01-07').total,0);});
+test('partial payments reduce arrears and another account cannot pay off this account',()=>{const s=fixture();s.transactions=[pay('a','old',2000),pay('b','old',5000)];assert.equal(duesArrears(s,{member_key:'adit'},'2026-01-10').total,3000);});
+test('future overpayments do not silently clear older arrears; full payment clears the warning',()=>{const s=fixture();s.transactions=[pay('a','future',15000)];assert.equal(duesArrears(s,{member_key:'adit'},'2026-01-10').total,5000);s.transactions.push(pay('a','old',5000));assert.equal(duesArrears(s,{member_key:'adit'},'2026-01-10').total,0);});
+test('arrears persist when there is no ongoing schedule and duplicate IDs are not counted twice',()=>{const s=fixture();s.duesPeriods.push(s.duesPeriods[0]);const r=duesArrears(s,{member_key:'adit'},'2026-02-01');assert.equal(r.total,15000);assert.equal(r.current,null);});
+test('unknown member and monthly mode do not manufacture weekly debts',()=>{const s=fixture();assert.equal(duesArrears(s,{member_key:'unknown'},'2026-01-10'),null);s.duesFrequency='monthly';assert.equal(duesArrears(s,{member_key:'adit'},'2026-01-10'),null);});
